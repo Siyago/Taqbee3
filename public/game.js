@@ -76,7 +76,7 @@ function startGame(){
 class Taqbee3Scene extends Phaser.Scene{
  constructor(){super("match")}
  create(){
-  sceneRef=this;this.n=players.length;this.scores=players.map(()=>0);this.lastTouch=-1;this.lastBroadcast=0;this.lastInputSend=0;this.lastTick=0;this.dragAim=null;
+  sceneRef=this;this.n=players.length;this.scores=players.map(()=>0);this.lastTouch=-1;this.lastBroadcast=0;this.lastInputSend=0;this.lastTick=0;this.lastCollisionSound=0;this.dragAim=null;
   this.cx=this.scale.width/2;this.cy=this.scale.height/2;this.radius=Math.min(this.scale.width,this.scale.height)*.405;
   this.graphics=this.add.graphics();this.aimLine=this.add.graphics();this.buildArena();this.buildBodies();this.bindControls();
   this.matter.world.on("collisionstart",e=>this.onCollision(e));
@@ -221,14 +221,25 @@ class Taqbee3Scene extends Phaser.Scene{
   playGameSound(kind,power);
   if(!soloMode)send({type:"sound",sound:kind,power});
  }
- onCollision(e){if(!isHost)return;e.pairs.forEach(pair=>{
-  const labels=[pair.bodyA.label,pair.bodyB.label];
-  if(labels.includes("ball")){
-   const puck=labels.find(x=>x.startsWith("puck:"));
-   if(puck){this.lastTouch=Number(puck.split(":")[1]);this.emitSound("kick",.9)}
-   else if(labels.includes("wall")||labels.includes("goal_guard"))this.emitSound("wall",.65);
-  }
- })}
+ onCollision(e){
+  if(!isHost||!e?.pairs)return;
+  try{
+   for(const pair of e.pairs){
+    const labels=[pair?.bodyA?.label,pair?.bodyB?.label].map(x=>typeof x==="string"?x:"");
+    if(!labels.includes("ball"))continue;
+    const puck=labels.find(x=>x.startsWith("puck:"));
+    if(puck){
+     const playerIndex=Number(puck.slice(5));
+     if(Number.isInteger(playerIndex)&&playerIndex>=0&&playerIndex<this.pucks.length)this.lastTouch=playerIndex;
+     const now=performance.now();
+     if(now-this.lastCollisionSound>110){this.lastCollisionSound=now;this.emitSound("kick",.9)}
+    }else if(labels.includes("wall")||labels.includes("goal_guard")){
+     const now=performance.now();
+     if(now-this.lastCollisionSound>110){this.lastCollisionSound=now;this.emitSound("wall",.65)}
+    }
+   }
+  }catch(err){console.warn("Collision handler recovered",err)}
+ }
  checkGoals(){
   const b=this.ball.position;
   this.goals.forEach(g=>{const dx=b.x-g.x,dy=b.y-g.y,out=dx*g.nx+dy*g.ny,along=dx*g.tx+dy*g.ty;if(out>3&&out<110&&Math.abs(along)<g.width/2-10){if(this.lastTouch>=0&&this.lastTouch!==g.owner)this.scores[this.lastTouch]++;this.emitSound("goal",1);this.resetPositions()}});
