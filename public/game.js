@@ -83,8 +83,8 @@ class Taqbee3Scene extends Phaser.Scene{
   if(!this.pucks)return;
   if(isHost){
    players.forEach((p,i)=>{const input=(p.id===myId&&mode==="direct")?inputState:(latestInputs[p.id]||{}),puck=this.pucks[i];if(!puck)return;
-    if(input.shot){const v=input.shot,d=Math.hypot(v.x,v.y)||1,mag=Math.min(260,d);this.matter.body.applyForce(puck.body,puck.body.position,{x:v.x/d*mag*.00075,y:v.y/d*mag*.00075});latestInputs[p.id]={}}
-    else if(input.x||input.y){const d=Math.hypot(input.x,input.y);this.matter.body.applyForce(puck.body,puck.body.position,{x:input.x*.00055,y:input.y*.00055});puck.angle=Math.atan2(input.y,input.x)}
+    if(input.shot){const v=input.shot,d=Math.hypot(v.x,v.y)||1,mag=Math.min(260,d),speed=Math.min(11,mag*.035);this.matter.body.setVelocity(puck.body,{x:puck.body.velocity.x+v.x/d*speed,y:puck.body.velocity.y+v.y/d*speed});latestInputs[p.id]={}}
+    else {const tx=(input.x||0)*4.5,ty=(input.y||0)*4.5;this.matter.body.setVelocity(puck.body,{x:puck.body.velocity.x+(tx-puck.body.velocity.x)*.085,y:puck.body.velocity.y+(ty-puck.body.velocity.y)*.085});if(input.x||input.y)puck.angle=Math.atan2(input.y,input.x)}
    });
    this.checkGoals();const now=performance.now();if(now-this.lastBroadcast>50){this.lastBroadcast=now;send({type:"snapshot",state:this.snapshot()})}
   }else{const now=performance.now();if(now-this.lastInputSend>40){this.lastInputSend=now;send({type:"input",input:mode==="direct"?inputState:{}})}}
