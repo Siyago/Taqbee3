@@ -8,7 +8,7 @@
 <body>
 <main id="app">
 <section id="lobby" class="screen">
-  <header class="brand"><div class="ball-mark">⚽</div><div><h1>تقبيع!!!</h1><p>ملعبك، وحجرك، وقوانينك.</p></div></header>
+  <header class="brand"><div class="ball-mark"><span>●</span></div><div class="brand-copy"><span class="eyebrow">ARENA · MULTIPLAYER</span><h1>تقبيع<span>!!!</span></h1><p>المنافسة تبدأ من هنا</p></div></header>
   <div class="panel">
     <h2>ابدأ مباراة</h2>
     <label>اسمك<input id="playerName" maxlength="16" placeholder="اكتب اسمك" value="لاعب"></label>
@@ -16,11 +16,11 @@
     <label>طريقة التحكم<select id="controlMode"><option value="direct">تحكم مباشر — عصا الحركة</option><option value="flick">سحب وإطلاق — مثل جواكر</option></select></label>
     <button id="createBtn" class="primary">إنشاء غرفة</button>
     <button id="soloBtn" class="secondary">العب ضد الذكاء الاصطناعي</button>
-    <div class="separator"><span>أو انضم لغرفة</span></div>
+    <div class="separator"><span>لديك رمز غرفة؟</span></div>
     <div class="join-row"><input id="roomCode" maxlength="5" placeholder="رمز الغرفة"><button id="joinBtn">دخول</button></div>
     <p id="lobbyStatus" class="status" aria-live="polite"></p>
   </div>
-  <p class="footnote">نسخة تجريبية — العب مع أصحابك برمز الغرفة.</p>
+  <p class="footnote"><span class="live-dot"></span> العب مع أصحابك أو تدرب بمفردك</p>
 </section>
 <section id="waiting" class="screen hidden">
   <div class="panel waiting-panel">
