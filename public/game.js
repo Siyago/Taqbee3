@@ -125,7 +125,7 @@ class Taqbee3Scene extends Phaser.Scene{
  bindControls(){
   const joy=$("joystick"),stick=$("stick");let active=false;
   const move=e=>{if(!active)return;const r=joy.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let dx=e.clientX-cx,dy=e.clientY-cy;const max=29,d=Math.hypot(dx,dy);if(d>max){dx=dx/d*max;dy=dy/d*max}stick.style.transform=`translate(${dx}px,${dy}px)`;inputState={x:dx/max,y:dy/max}};
-  joy.onpointerdown=e=>{active=true;joy.setPointerCapture(e.pointerId);move(e)};
+  joy.onpointerdown=e=>{unlockGameAudio();active=true;joy.setPointerCapture(e.pointerId);move(e)};
   joy.onpointermove=move;
   const stop=()=>{active=false;inputState={x:0,y:0};stick.style.transform="translate(0,0)"};
   joy.onpointerup=stop;joy.onpointercancel=stop;
