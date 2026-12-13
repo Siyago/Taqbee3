@@ -82,7 +82,7 @@ class Taqbee3Scene extends Phaser.Scene{
  update(){
   if(!this.pucks)return;
   if(isHost){
-   players.forEach((p,i)=>{const input=latestInputs[p.id]||{},puck=this.pucks[i];if(!puck)return;
+   players.forEach((p,i)=>{const input=(p.id===myId&&mode==="direct")?inputState:(latestInputs[p.id]||{}),puck=this.pucks[i];if(!puck)return;
     if(input.shot){const v=input.shot,d=Math.hypot(v.x,v.y)||1,mag=Math.min(260,d);this.matter.body.applyForce(puck.body,puck.body.position,{x:v.x/d*mag*.00075,y:v.y/d*mag*.00075});latestInputs[p.id]={}}
     else if(input.x||input.y){const d=Math.hypot(input.x,input.y);this.matter.body.applyForce(puck.body,puck.body.position,{x:input.x*.00055,y:input.y*.00055});puck.angle=Math.atan2(input.y,input.x)}
    });
