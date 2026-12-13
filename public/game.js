@@ -29,7 +29,7 @@ $("startBtn").onclick=()=>send({type:"start"});
 $("leaveBtn").onclick=leaveRoom;
 $("exitGame").onclick=leaveRoom;
 function leaveRoom(){if(socket)socket.close();socket=null;if(game){game.destroy(true);game=null;sceneRef=null}started=false;show("lobby")}
-function startGame(){if(started)return;started=true;show("game");$("gameRoom").textContent="غرفة "+roomCode;mode=players.find(p=>p.id===myId)?.mode||mode;game=new Phaser.Game({type:Phaser.AUTO,parent:"gameCanvas",backgroundColor:"#14251f",scale:{mode:Phaser.Scale.RESIZE,width:"100%",height:"100%"},physics:{default:"matter",matter:{gravity:{x:0,y:0},debug:false,enableSleep:false}},scene:[Taqbee3Scene]})}
+function startGame(){if(started)return;started=true;show("game");$("gameRoom").textContent="غرفة "+roomCode;mode=players.find(p=>p.id===myId)?.mode||mode;game=new Phaser.Game({type:Phaser.AUTO,parent:"gameCanvas",backgroundColor:"#14251f",scale:{mode:Phaser.Scale.RESIZE,width:900,height:700},physics:{default:"matter",matter:{gravity:{x:0,y:0},debug:false,enableSleep:false}},scene:[Taqbee3Scene]})}
 class Taqbee3Scene extends Phaser.Scene{
  constructor(){super("match")}
  create(){
