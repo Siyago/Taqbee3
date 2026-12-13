@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#10151b"><title>تقبيع!!!</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main id="app">
+<section id="lobby" class="screen">
+  <header class="brand"><div class="ball-mark">⚽</div><div><h1>تقبيع!!!</h1><p>ملعبك، وحجرك، وقوانينك.</p></div></header>
+  <div class="panel">
+    <h2>ابدأ مباراة</h2>
+    <label>اسمك<input id="playerName" maxlength="16" placeholder="اكتب اسمك" value="لاعب"></label>
+    <label>عدد اللاعبين<select id="maxPlayers"><option value="2">لاعبان</option><option value="3">3 لاعبين</option><option value="4">4 لاعبين</option></select></label>
+    <label>طريقة التحكم<select id="controlMode"><option value="direct">تحكم مباشر — عصا الحركة</option><option value="flick">سحب وإطلاق — مثل جواكر</option></select></label>
+    <button id="createBtn" class="primary">إنشاء غرفة</button>
+    <div class="separator"><span>أو انضم لغرفة</span></div>
+    <div class="join-row"><input id="roomCode" maxlength="5" placeholder="رمز الغرفة"><button id="joinBtn">دخول</button></div>
+    <p id="lobbyStatus" class="status" aria-live="polite"></p>
+  </div>
+  <p class="footnote">نسخة تجريبية — العب مع أصحابك برمز الغرفة.</p>
+</section>
+<section id="waiting" class="screen hidden">
+  <div class="panel waiting-panel">
+    <h2>غرفتك جاهزة</h2><p>أرسل الرمز لأصحابك</p>
+    <div id="roomCodeBig" class="room-code">-----</div>
+    <p id="playerList" class="player-list"></p>
+    <p id="waitingStatus" class="status"></p>
+    <button id="startBtn" class="primary">ابدأ المباراة</button>
+    <button id="leaveBtn" class="secondary">رجوع</button>
+  </div>
+</section>
+<section id="game" class="screen hidden">
+  <div class="game-top"><div><b>تقبيع!!!</b><small id="gameRoom"></small></div><div id="scoreboard"></div><button id="exitGame" class="exit">✕</button></div>
+  <div id="gameCanvas"></div>
+  <div class="controls">
+    <div id="joystick" class="joystick"><div id="stick" class="stick"></div><span>حرّك</span></div>
+    <div class="game-hint" id="gameHint">حرّك العصا لتحريك حجرك</div>
+  </div>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js"></script>
+<script src="/game.js"></script>
+</body></html>
