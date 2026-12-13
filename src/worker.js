@@ -40,6 +40,7 @@ export class Room {
       return;
     }
     if(m.type==="snapshot"&&id===this.room.hostId)this.broadcast({type:"snapshot",state:m.state},id);
+    if(m.type==="sound"&&id===this.room.hostId)this.broadcast({type:"sound",sound:m.sound,power:m.power},id);
   }
   async onClose(id){
     this.clients.delete(id);if(!this.room)return;
