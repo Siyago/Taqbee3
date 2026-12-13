@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 let socket=null, roomCode="", myId="", isHost=false, roomMax=2, players=[], game=null, sceneRef=null, started=false, mode="direct";
 let inputState={x:0,y:0}, latestInputs={}, soloMode=false;
-const palette=[0x50c9f5,0xff8b78,0x9b91ff,0x5ed6ad];
+const palette=[0xd7e3dc,0xc99a78,0x9cabc7,0x8db7a5];
 function setStatus(t){$("lobbyStatus").textContent=t}
 function show(id){["lobby","waiting","game"].forEach(x=>$(x).classList.toggle("hidden",x!==id))}
 async function api(path,body){const r=await fetch("/api/room/"+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error||"تعذر الاتصال");return j}
@@ -44,55 +44,59 @@ class Taqbee3Scene extends Phaser.Scene{
   this.events.once("shutdown",()=>{sceneRef=null});
  }
  buildArena(){
-  const sides=this.n===2?4:this.n,pts=[];
-  for(let i=0;i<sides;i++){const a=-Math.PI/2+(Math.PI*2*i/sides);pts.push({x:this.cx+Math.cos(a)*this.radius,y:this.cy+Math.sin(a)*this.radius})}
-  this.goals=[];this.walls=[];const goalSideIndices=this.n===2?[0,2]:pts.map((_,i)=>i);
-  const sideLength=2*this.radius*Math.sin(Math.PI/sides),gap=Math.min(112,sideLength*.43);
+  // A true rectangular court: proportions adapt to portrait and landscape screens.
+  const w=Math.min(this.scale.width*.88,this.scale.height*1.28);
+  const h=Math.min(this.scale.height*.70,w*.62);
+  this.arenaW=w;this.arenaH=h;
+  const l=this.cx-w/2,r=this.cx+w/2,t=this.cy-h/2,b=this.cy+h/2;
+  const pts=[{x:l,y:t},{x:r,y:t},{x:r,y:b},{x:l,y:b}];
+  this.goals=[];this.walls=[];
+  const goalSideIndices=this.n===2?[1,3]:this.n===3?[0,1,3]:[0,1,2,3];
+  const sides=pts.length;
   for(let i=0;i<sides;i++){
    const p=pts[i],q=pts[(i+1)%sides],dx=q.x-p.x,dy=q.y-p.y,len=Math.hypot(dx,dy),ang=Math.atan2(dy,dx),tx=dx/len,ty=dy/len;
-   const hasGoal=goalSideIndices.includes(i),half=hasGoal?gap/2:0;
-   const addWall=(a,b)=>{if(b-a<4)return;this.matter.add.rectangle(p.x+tx*(a+b)/2,p.y+ty*(a+b)/2,b-a,12,{isStatic:true,angle:ang,label:"wall",friction:.02,restitution:.88})};
+   const hasGoal=goalSideIndices.includes(i),gap=Math.min(146,len*.30),half=hasGoal?gap/2:0;
+   const addWall=(a,z)=>{if(z-a<4)return;this.matter.add.rectangle(p.x+tx*(a+z)/2,p.y+ty*(a+z)/2,z-a,11,{isStatic:true,angle:ang,label:"wall",friction:.02,restitution:.88})};
    addWall(0,len/2-half);addWall(len/2+half,len);
-   if(hasGoal){const owner=goalSideIndices.indexOf(i),mx=(p.x+q.x)/2,my=(p.y+q.y)/2,nx=mx-this.cx,ny=my-this.cy,nl=Math.hypot(nx,ny);this.goals.push({x:mx,y:my,nx:nx/nl,ny:ny/nl,tx,ty,width:gap,owner});this.matter.add.rectangle(mx,my,gap,6,{isStatic:true,angle:ang,label:"goal_guard",collisionFilter:{category:4,mask:2}})}
+   if(hasGoal){
+    const owner=goalSideIndices.indexOf(i),mx=(p.x+q.x)/2,my=(p.y+q.y)/2,nx=mx-this.cx,ny=my-this.cy,nl=Math.hypot(nx,ny);
+    this.goals.push({x:mx,y:my,nx:nx/nl,ny:ny/nl,tx,ty,width:gap,owner});
+    this.matter.add.rectangle(mx,my,gap,6,{isStatic:true,angle:ang,label:"goal_guard",collisionFilter:{category:4,mask:2}});
+   }
   }
-  const inset=(amount)=>pts.map(p=>({x:this.cx+(p.x-this.cx)*(this.radius-amount)/this.radius,y:this.cy+(p.y-this.cy)*(this.radius-amount)/this.radius}));
-  const g=this.graphics,outer=inset(-18),rim=inset(-8),field=inset(0),inner=inset(15);
+  const g=this.graphics;
   g.clear();
-  // Floating shadow and sculpted outer chassis.
-  g.fillStyle(0x020812,.52);g.fillPoints(outer.map(p=>({x:p.x+3,y:p.y+13})),true);
-  g.fillStyle(0x07111f,1);g.fillPoints(outer,true);
-  g.lineStyle(3,0x38536d,1);g.strokePoints(outer,true);
-  g.fillStyle(0x1d344b,1);g.fillPoints(rim,true);
-  g.lineStyle(2,0x7895ad,.72);g.strokePoints(rim,true);
-  g.fillStyle(0x0a1b2b,1);g.fillPoints(field,true);
-  g.fillStyle(0x10283d,1);g.fillPoints(inner,true);
-  g.lineStyle(2,0x50c9f5,.72);g.strokePoints(field,true);
-  g.lineStyle(1,0xa8dfff,.22);g.strokePoints(inner,true);
-  // Subtle inset playing surface and precision markings.
-  g.lineStyle(1,0xb9eaff,.13);g.strokeCircle(this.cx,this.cy,this.radius*.34);
-  g.lineStyle(1,0xb9eaff,.09);g.strokeCircle(this.cx,this.cy,this.radius*.68);
-  g.lineStyle(1,0xffffff,.07);g.lineBetween(this.cx-this.radius*.68,this.cy,this.cx+this.radius*.68,this.cy);
-  g.lineStyle(1,0x8bdfff,.16);g.strokeCircle(this.cx,this.cy,23);
-  g.fillStyle(0x50c9f5,.85);g.fillCircle(this.cx,this.cy,3);
-  // Player lanes and goal bays.
-  this.goals.forEach((goal,i)=>{
+  // Premium matte playing surface with restrained metal detailing.
+  g.fillStyle(0x02070a,.52);g.fillRoundedRect(l-15,t-5,w+30,h+30,28);
+  g.fillStyle(0x101b1d,1);g.fillRoundedRect(l-12,t-12,w+24,h+24,27);
+  g.lineStyle(2,0x82918d,.72);g.strokeRoundedRect(l-11,t-11,w+22,h+22,26);
+  g.fillStyle(0x263a38,1);g.fillRoundedRect(l-5,t-5,w+10,h+10,21);
+  g.fillStyle(0x172b29,1);g.fillRoundedRect(l,t,w,h,17);
+  g.lineStyle(1,0x82958d,.48);g.strokeRoundedRect(l+5,t+5,w-10,h-10,13);
+  // Quiet court markings, like a premium tabletop sports game.
+  g.lineStyle(1.4,0xdce5dc,.25);g.lineBetween(this.cx,t+12,this.cx,b-12);
+  g.lineStyle(1.2,0xdce5dc,.24);g.strokeCircle(this.cx,this.cy,Math.min(w,h)*.135);
+  g.fillStyle(0xdce5dc,.55);g.fillCircle(this.cx,this.cy,2.5);
+  const laneY=h*.22;
+  g.lineStyle(1,0xdce5dc,.12);
+  g.strokeRoundedRect(l+15,t+laneY,w-30,h-laneY*2,9);
+  // Recessed goal mouths and subtle player-color indicators.
+  this.goals.forEach(goal=>{
    const ax=goal.x-goal.tx*goal.width/2,ay=goal.y-goal.ty*goal.width/2,bx=goal.x+goal.tx*goal.width/2,by=goal.y+goal.ty*goal.width/2;
-   g.lineStyle(25,0x020914,.52);g.lineBetween(ax,ay,bx,by);
-   g.lineStyle(19,palette[i],.13);g.lineBetween(ax,ay,bx,by);
-   g.lineStyle(7,palette[i],.95);g.lineBetween(ax,ay,bx,by);
-   g.lineStyle(2,0xffffff,.5);g.lineBetween(ax,ay,bx,by);
-   g.fillStyle(palette[i],.12);g.fillCircle(goal.x,goal.y,goal.width*.42);
-   g.lineStyle(1,palette[i],.42);g.strokeCircle(goal.x,goal.y,goal.width*.42);
+   g.lineStyle(19,0x080f10,.95);g.lineBetween(ax,ay,bx,by);
+   g.lineStyle(9,0x536965,.9);g.lineBetween(ax,ay,bx,by);
+   g.lineStyle(2,palette[goal.owner],.95);g.lineBetween(ax,ay,bx,by);
+   g.fillStyle(palette[goal.owner],.10);g.fillCircle(goal.x-goal.nx*13,goal.y-goal.ny*13,goal.width*.22);
   });
  }
  buildBodies(){
   this.pucks=[];
   for(let i=0;i<this.n;i++){
-   const a=-Math.PI/2+(Math.PI*2*i/this.n),x=this.cx+Math.cos(a)*this.radius*.67,y=this.cy+Math.sin(a)*this.radius*.67;
-   const body=this.matter.add.circle(x,y,20,{label:"puck:"+i,friction:.015,frictionAir:.026,restitution:.86,density:.006,collisionFilter:{category:2,mask:0xFFFFFFFF}});
+   const goal=this.goals[i],x=goal.x-goal.nx*this.arenaH*.29,y=goal.y-goal.ny*this.arenaH*.29;
+   const body=this.matter.add.circle(x,y,18,{label:"puck:"+i,friction:.015,frictionAir:.026,restitution:.86,density:.006,collisionFilter:{category:2,mask:0xFFFFFFFF}});
    this.pucks.push({body,player:players[i],index:i,angle:Math.atan2(this.cy-y,this.cx-x),gfx:this.add.graphics()});
   }
-  this.ball=this.matter.add.circle(this.cx,this.cy,13,{label:"ball",friction:.01,frictionAir:.014,restitution:.94,density:.002,collisionFilter:{category:1,mask:0xFFFFFFFF}});
+  this.ball=this.matter.add.circle(this.cx,this.cy,12,{label:"ball",friction:.01,frictionAir:.014,restitution:.94,density:.002,collisionFilter:{category:1,mask:0xFFFFFFFF}});
   this.ballGfx=this.add.graphics();this.drawBodies();this.updateScore();
  }
  bindControls(){
@@ -148,25 +152,22 @@ class Taqbee3Scene extends Phaser.Scene{
   this.pucks.forEach(p=>{
    const b=p.body,g=p.gfx,x=b.position.x,y=b.position.y,c=palette[p.index],angle=p.angle;
    g.clear();
-   // Soft contact shadow, metallic lower shell and luminous team-colored cap.
-   g.fillStyle(0x020812,.42);g.fillEllipse(x+2,y+8,52,29);
-   g.fillStyle(0x030b15,1);g.fillCircle(x,y+2,23);
-   g.fillStyle(0x71869a,1);g.fillCircle(x,y,21);
-   g.fillStyle(0x14283b,1);g.fillCircle(x,y-1,19.5);
-   g.fillStyle(c,1);g.fillCircle(x,y-2,17.5);
-   g.fillStyle(0xffffff,.18);g.fillEllipse(x-5,y-9,20,8);
-   g.lineStyle(1.5,0xffffff,.8);g.strokeCircle(x,y-2,17.5);
-   g.lineStyle(2,0x061522,.7);g.strokeCircle(x,y-2,13);
-   g.lineStyle(3,0x102337,.95);g.lineBetween(x,y-2,x+Math.cos(angle)*11,y-2+Math.sin(angle)*11);
-   g.fillStyle(0xf5fbff,1);g.fillCircle(x+Math.cos(angle)*11,y-2+Math.sin(angle)*11,2.5);
+   g.fillStyle(0x030809,.35);g.fillEllipse(x+1,y+5,45,24);
+   g.fillStyle(0x65736f,1);g.fillCircle(x,y,19);
+   g.fillStyle(0x172321,1);g.fillCircle(x,y-1,17);
+   g.fillStyle(c,1);g.fillCircle(x,y-2,14.5);
+   g.fillStyle(0xffffff,.20);g.fillEllipse(x-4,y-8,15,6);
+   g.lineStyle(1.2,0xf0f4ef,.62);g.strokeCircle(x,y-2,14.5);
+   g.lineStyle(2,0x172321,.78);g.lineBetween(x,y-2,x+Math.cos(angle)*9,y-2+Math.sin(angle)*9);
+   g.fillStyle(0xf4f5ed,1);g.fillCircle(x+Math.cos(angle)*9,y-2+Math.sin(angle)*9,2);
   });
   const x=this.ball.position.x,y=this.ball.position.y,g=this.ballGfx;g.clear();
-  g.fillStyle(0x020812,.48);g.fillEllipse(x+2,y+6,33,18);
-  g.fillStyle(0x536b80,1);g.fillCircle(x,y+1,15);
-  g.fillStyle(0xf5fbff,1);g.fillCircle(x,y-1,13);
-  g.lineStyle(1.5,0x9bb8cc,1);g.strokeCircle(x,y-1,13);
-  g.fillStyle(0xd6e9f5,1);g.fillTriangle(x-4,y-5,x+4,y-5,x,y+3);
-  g.fillStyle(0xffffff,.9);g.fillCircle(x-4,y-6,3);
+  g.fillStyle(0x030809,.38);g.fillEllipse(x+1,y+5,29,15);
+  g.fillStyle(0x7f8d87,1);g.fillCircle(x,y,13.5);
+  g.fillStyle(0xf1f1e8,1);g.fillCircle(x,y-1,11.5);
+  g.lineStyle(1,0x9da9a0,1);g.strokeCircle(x,y-1,11.5);
+  g.fillStyle(0x68766e,1);g.fillTriangle(x-3.5,y-4,x+3.5,y-4,x,y+3);
+  g.fillStyle(0xffffff,.85);g.fillCircle(x-3.5,y-5,2.5);
  }
  drawAim(){this.aimLine.clear();if(this.dragAim){const b=this.dragAim.puck.body.position;this.aimLine.lineStyle(4,0xd9ff63,.9);this.aimLine.lineBetween(b.x,b.y,this.dragAim.x,this.dragAim.y)}}
  onCollision(e){if(!isHost)return;e.pairs.forEach(pair=>{const labels=[pair.bodyA.label,pair.bodyB.label];if(labels.includes("ball")){const puck=labels.find(x=>x.startsWith("puck:"));if(puck)this.lastTouch=Number(puck.split(":")[1])}})}
@@ -174,7 +175,7 @@ class Taqbee3Scene extends Phaser.Scene{
   const b=this.ball.position;
   this.goals.forEach(g=>{const dx=b.x-g.x,dy=b.y-g.y,out=dx*g.nx+dy*g.ny,along=dx*g.tx+dy*g.ty;if(out>3&&out<110&&Math.abs(along)<g.width/2-10){if(this.lastTouch>=0&&this.lastTouch!==g.owner)this.scores[this.lastTouch]++;this.resetPositions()}});
  }
- resetPositions(){this.matter.body.setPosition(this.ball,{x:this.cx,y:this.cy});this.matter.body.setVelocity(this.ball,{x:0,y:0});this.pucks.forEach((p,i)=>{const a=-Math.PI/2+(Math.PI*2*i/this.n);this.matter.body.setPosition(p.body,{x:this.cx+Math.cos(a)*this.radius*.67,y:this.cy+Math.sin(a)*this.radius*.67});this.matter.body.setVelocity(p.body,{x:0,y:0})});this.lastTouch=-1;this.updateScore()}
+ resetPositions(){this.matter.body.setPosition(this.ball,{x:this.cx,y:this.cy});this.matter.body.setVelocity(this.ball,{x:0,y:0});this.pucks.forEach((p,i)=>{const goal=this.goals[i];this.matter.body.setPosition(p.body,{x:goal.x-goal.nx*this.arenaH*.29,y:goal.y-goal.ny*this.arenaH*.29});this.matter.body.setVelocity(p.body,{x:0,y:0})});this.lastTouch=-1;this.updateScore()}
  snapshot(){return{pucks:this.pucks.map(p=>({x:p.body.position.x,y:p.body.position.y,vx:p.body.velocity.x,vy:p.body.velocity.y,angle:p.angle})),ball:{x:this.ball.position.x,y:this.ball.position.y,vx:this.ball.velocity.x,vy:this.ball.velocity.y},scores:this.scores}}
  applySnapshot(s){if(!s||!this.pucks)return;s.pucks.forEach((v,i)=>{const b=this.pucks[i]?.body;if(b){this.matter.body.setPosition(b,{x:v.x,y:v.y});this.matter.body.setVelocity(b,{x:v.vx,y:v.vy});this.pucks[i].angle=v.angle}});if(s.ball){this.matter.body.setPosition(this.ball,{x:s.ball.x,y:s.ball.y});this.matter.body.setVelocity(this.ball,{x:s.ball.vx,y:s.ball.vy})}this.scores=s.scores||this.scores;this.updateScore()}
  updateScore(){$("scoreboard").innerHTML=this.scores.map((s,i)=>'<span style="color:#'+palette[i].toString(16)+'">'+escapeHtml(players[i]?.name||"")+' '+s+'</span>').join("")}
