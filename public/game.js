@@ -86,21 +86,37 @@ class Taqbee3Scene extends Phaser.Scene{
    players.forEach((p,i)=>{const puck=this.pucks[i];if(!puck)return;
     const input=soloMode?(i===0?(mode==="direct"?inputState:(latestInputs[myId]||{})):this.getAIInput(i)):(p.id===myId&&mode==="direct"?inputState:(latestInputs[p.id]||{}));
     if(input.shot){const v=input.shot,d=Math.hypot(v.x,v.y)||1,mag=Math.min(260,d),speed=Math.min(11,mag*.035);this.matter.body.setVelocity(puck.body,{x:puck.body.velocity.x+v.x/d*speed,y:puck.body.velocity.y+v.y/d*speed});if(p.id===myId||soloMode)latestInputs[p.id]={}}
-    else {const tx=(input.x||0)*4.5,ty=(input.y||0)*4.5;this.matter.body.setVelocity(puck.body,{x:puck.body.velocity.x+(tx-puck.body.velocity.x)*.085,y:puck.body.velocity.y+(ty-puck.body.velocity.y)*.085});if(input.x||input.y)puck.angle=Math.atan2(input.y,input.x)}
+    else {const maxSpeed=input.speed||4.5,tx=(input.x||0)*maxSpeed,ty=(input.y||0)*maxSpeed;this.matter.body.setVelocity(puck.body,{x:puck.body.velocity.x+(tx-puck.body.velocity.x)*.105,y:puck.body.velocity.y+(ty-puck.body.velocity.y)*.105});if(input.x||input.y)puck.angle=Math.atan2(input.y,input.x)}
    });
    this.checkGoals();const now=performance.now();if(now-this.lastBroadcast>50){this.lastBroadcast=now;send({type:"snapshot",state:this.snapshot()})}
   }else{const now=performance.now();if(now-this.lastInputSend>40){this.lastInputSend=now;send({type:"input",input:mode==="direct"?inputState:{}})}}
   this.drawBodies();this.drawAim();
  }
  getAIInput(index){
-  const puck=this.pucks[index]?.body.position,ball=this.ball?.position,goal=this.goals?.[0];
-  if(!puck||!ball||!goal)return{x:0,y:0};
-  const gx=ball.x-goal.x,gy=ball.y-goal.y,gl=Math.hypot(gx,gy)||1;
-  const tx=ball.x+(gx/gl)*48,ty=ball.y+(gy/gl)*48;
-  let dx=tx-puck.x,dy=ty-puck.y,d=Math.hypot(dx,dy);
-  if(d<58){dx=ball.x-puck.x;dy=ball.y-puck.y;d=Math.hypot(dx,dy)}
-  if(d<12)return{x:0,y:0};
-  return{x:dx/d,y:dy/d};
+  const puck=this.pucks[index]?.body,ball=this.ball,opponentGoal=this.goals?.[0],ownGoal=this.goals?.[1];
+  if(!puck||!ball||!opponentGoal||!ownGoal)return{x:0,y:0,speed:0};
+  const bp=ball.position,bv=ball.velocity,pp=puck.position;
+  const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+  const ownDistance=distance(bp,ownGoal);
+  let target;
+  // إذا اقتربت الكرة من مرمى الذكاء، يقطع الطريق ويحاول إبعادها.
+  if(ownDistance<this.radius*.48){
+   const gx=bp.x-ownGoal.x,gy=bp.y-ownGoal.y,gl=Math.hypot(gx,gy)||1;
+   target={x:ownGoal.x+gx/gl*Math.max(34,ownDistance*.62),y:ownGoal.y+gy/gl*Math.max(34,ownDistance*.62)};
+  }else{
+   // توقع موقع الكرة القادم بدل مطاردة موقعها الحالي.
+   const lead=clamp(distance(pp,bp)/260,.16,.52);
+   const predicted={x:bp.x+bv.x*lead,y:bp.y+bv.y*lead};
+   // اصطف خلف الكرة حتى يدفعها باتجاه مرمى الخصم.
+   const gx=predicted.x-opponentGoal.x,gy=predicted.y-opponentGoal.y,gl=Math.hypot(gx,gy)||1;
+   target={x:predicted.x+gx/gl*49,y:predicted.y+gy/gl*49};
+  }
+  let dx=target.x-pp.x,dy=target.y-pp.y,d=Math.hypot(dx,dy);
+  if(d<7)return{x:0,y:0,speed:0};
+  // سرعة متدرجة: يقترب بهدوء ثم يسرّع عند الحاجة.
+  const speed=clamp(d*.075,1.35,5.8);
+  return{x:dx/d,y:dy/d,speed};
  }
  drawBodies(){
   this.pucks.forEach(p=>{const b=p.body,g=p.gfx;g.clear();g.fillStyle(palette[p.index],1);g.lineStyle(3,0xffffff,.9);g.fillCircle(b.position.x,b.position.y,20);g.strokeCircle(b.position.x,b.position.y,20);g.lineStyle(4,0x17202a,1);g.lineBetween(b.position.x,b.position.y,b.position.x+Math.cos(p.angle)*15,b.position.y+Math.sin(p.angle)*15);g.fillStyle(0x17202a,1);g.fillCircle(b.position.x+Math.cos(p.angle)*10,b.position.y+Math.sin(p.angle)*10,3)});
