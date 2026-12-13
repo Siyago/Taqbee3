@@ -216,6 +216,11 @@ class Taqbee3Scene extends Phaser.Scene{
   g.fillStyle(0xffffff,.95);g.fillEllipse(x-4,y-7,6,3);
  }
  drawAim(){this.aimLine.clear();if(this.dragAim){const b=this.dragAim.puck.body.position;this.aimLine.lineStyle(4,0xd9ff63,.9);this.aimLine.lineBetween(b.x,b.y,this.dragAim.x,this.dragAim.y)}}
+ emitSound(kind,power=1){
+  // Play the collision sound on the host, then relay it to the other players.
+  playGameSound(kind,power);
+  if(!soloMode)send({type:"sound",sound:kind,power});
+ }
  onCollision(e){if(!isHost)return;e.pairs.forEach(pair=>{
   const labels=[pair.bodyA.label,pair.bodyB.label];
   if(labels.includes("ball")){
