@@ -23,7 +23,8 @@ function renderPlayers(){
  $("startBtn").style.opacity=$("startBtn").disabled?".45":"1";
 }
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-$("createBtn").onclick=async()=>{try{setStatus("جاري إنشاء الغرفة...");soloMode=false;mode=$("controlMode").value;const r=await api("create",{name:$("playerName").value.trim()||"لاعب",maxPlayers:+$("maxPlayers").value,mode});connect(r.code,r.playerId,true);$("roomCodeBig").textContent=r.code;show("waiting")}catch(e){setStatus(e.message)}};\n$("soloBtn").onclick=()=>{soloMode=true;socket=null;myId="local-human";isHost=true;roomCode="تدريب";mode=$("controlMode").value;players=[{id:myId,name:$("playerName").value.trim()||"أنت",mode},{id:"local-ai",name:"الذكاء الاصطناعي",mode:"direct"}];latestInputs={};startGame()};
+$("createBtn").onclick=async()=>{try{setStatus("جاري إنشاء الغرفة...");soloMode=false;mode=$("controlMode").value;const r=await api("create",{name:$("playerName").value.trim()||"لاعب",maxPlayers:+$("maxPlayers").value,mode});connect(r.code,r.playerId,true);$("roomCodeBig").textContent=r.code;show("waiting")}catch(e){setStatus(e.message)}};
+$("soloBtn").onclick=()=>{soloMode=true;socket=null;myId="local-human";isHost=true;roomCode="تدريب";mode=$("controlMode").value;players=[{id:myId,name:$("playerName").value.trim()||"أنت",mode},{id:"local-ai",name:"الذكاء الاصطناعي",mode:"direct"}];latestInputs={};startGame()};
 $("joinBtn").onclick=async()=>{try{setStatus("جاري الدخول...");mode=$("controlMode").value;const r=await api("join",{code:$("roomCode").value.trim().toUpperCase(),name:$("playerName").value.trim()||"لاعب",mode});connect(r.code,r.playerId,false);$("roomCodeBig").textContent=r.code;show("waiting")}catch(e){setStatus(e.message)}};
 $("startBtn").onclick=()=>send({type:"start"});
 $("leaveBtn").onclick=leaveRoom;
