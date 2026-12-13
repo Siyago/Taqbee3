@@ -1,45 +1,107 @@
-const $=id=>document.getElementById(id);
-const API_BASE=location.origin;
-let socket=null,roomCode="",myId="",isHost=false,roomMax=2,players=[],game=null,sceneRef=null,started=false,mode="direct",inputState={x:0,y:0,angle:0},latestInputs={},lastSnapshot=0,dragAim=null;
+const $ = id => document.getElementById(id);
+let socket=null, roomCode="", myId="", isHost=false, roomMax=2, players=[], game=null, sceneRef=null, started=false, mode="direct";
+let inputState={x:0,y:0}, latestInputs={};
 const palette=[0xd9ff63,0x55c7ff,0xff7d7d,0xc49bff];
-function status(t){$("lobbyStatus").textContent=t}
+function setStatus(t){$("lobbyStatus").textContent=t}
 function show(id){["lobby","waiting","game"].forEach(x=>$(x).classList.toggle("hidden",x!==id))}
-function send(data){if(socket&&socket.readyState===1)socket.send(JSON.stringify(data))}
-async function api(path,body){const r=await fetch("/api/"+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error||"تعذر الاتصال");return j}
-function connect(code,id,host){roomCode=code;myId=id;isHost=host;socket=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/api/room/"+code+"/ws?playerId="+encodeURIComponent(id));socket.onmessage=e=>{const m=JSON.parse(e.data);handleMessage(m)};socket.onclose=()=>{if(!started)$("waitingStatus").textContent="انقطع الاتصال بالغرفة"};socket.onerror=()=>{if(!started)$("waitingStatus").textContent="مشكلة في الاتصال"}}
+async function api(path,body){const r=await fetch("/api/room/"+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error||"تعذر الاتصال");return j}
+function send(data){if(socket&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify(data))}
+function connect(code,id,host){roomCode=code;myId=id;isHost=host;socket=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/api/room/"+code+"/ws?playerId="+encodeURIComponent(id));socket.onmessage=e=>handleMessage(JSON.parse(e.data));socket.onclose=()=>{if(!started)$("waitingStatus").textContent="انقطع الاتصال بالغرفة"};socket.onerror=()=>{if(!started)$("waitingStatus").textContent="مشكلة في الاتصال"}}
 function handleMessage(m){
- if(m.type==="room"){players=m.players||[];roomMax=m.maxPlayers;renderPlayers();if(m.started&&!started)startGame()}
+ if(m.type==="room"){players=m.players||[];roomMax=m.maxPlayers;renderPlayers();if(m.started)startGame()}
  if(m.type==="player_joined"||m.type==="player_left"){players=m.players||players;renderPlayers()}
  if(m.type==="start"){players=m.players||players;startGame()}
- if(m.type==="input"&&isHost){latestInputs[m.playerId]=m.input}
- if(m.type==="snapshot"&&!isHost&&sceneRef){sceneRef.applySnapshot(m.state)}
- if(m.type==="host"){isHost=m.playerId===myId}
- if(m.type==="error")$("waitingStatus").textContent=m.message||"حدث خطأ"}
-function renderPlayers(){$("playerList").innerHTML=players.map((p,i)=>"● "+escapeHtml(p.name)+(p.id===myId?" (أنت)":"")).join("<br>");$("waitingStatus").textContent=players.length+" / "+roomMax+" لاعبين";$("startBtn").disabled=!isHost||players.length<2;$("startBtn").style.opacity=$("startBtn").disabled?".45":"1"}
+ if(m.type==="input"&&isHost)latestInputs[m.playerId]=m.input;
+ if(m.type==="snapshot"&&!isHost&&sceneRef)sceneRef.applySnapshot(m.state);
+ if(m.type==="host")isHost=m.playerId===myId;
+ if(m.type==="error")$("waitingStatus").textContent=m.message||"حدث خطأ";
+}
+function renderPlayers(){
+ $("playerList").innerHTML=players.map(p=>"● "+escapeHtml(p.name)+(p.id===myId?" (أنت)":"")).join("<br>");
+ $("waitingStatus").textContent=players.length+" / "+roomMax+" لاعبين";
+ $("startBtn").disabled=!isHost||players.length<2;
+ $("startBtn").style.opacity=$("startBtn").disabled?".45":"1";
+}
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-$("createBtn").onclick=async()=>{try{status("جاري إنشاء الغرفة...");const name=$("playerName").value.trim()||"لاعب";mode=$("controlMode").value;const r=await api("room/create",{name,maxPlayers:+$("maxPlayers").value,mode});connect(r.code,r.playerId,true);$("roomCodeBig").textContent=r.code;show("waiting")}catch(e){status(e.message)}};
-$("joinBtn").onclick=async()=>{try{status("جاري الدخول...");const name=$("playerName").value.trim()||"لاعب";mode=$("controlMode").value;const r=await api("room/join",{code:$("roomCode").value.trim().toUpperCase(),name,mode});connect(r.code,r.playerId,false);$("roomCodeBig").textContent=r.code;show("waiting")}catch(e){status(e.message)}};
+$("createBtn").onclick=async()=>{try{setStatus("جاري إنشاء الغرفة...");mode=$("controlMode").value;const r=await api("create",{name:$("playerName").value.trim()||"لاعب",maxPlayers:+$("maxPlayers").value,mode});connect(r.code,r.playerId,true);$("roomCodeBig").textContent=r.code;show("waiting")}catch(e){setStatus(e.message)}};
+$("joinBtn").onclick=async()=>{try{setStatus("جاري الدخول...");mode=$("controlMode").value;const r=await api("join",{code:$("roomCode").value.trim().toUpperCase(),name:$("playerName").value.trim()||"لاعب",mode});connect(r.code,r.playerId,false);$("roomCodeBig").textContent=r.code;show("waiting")}catch(e){setStatus(e.message)}};
 $("startBtn").onclick=()=>send({type:"start"});
-$("leaveBtn").onclick=()=>{if(socket)socket.close();started=false;show("lobby")};
-$("exitGame").onclick=()=>{if(socket)socket.close();if(game){game.destroy(true);game=null;sceneRef=null}started=false;show("lobby")};
-function startGame(){if(started)return;started=true;show("game");$("gameRoom").textContent="غرفة "+roomCode;mode=players.find(p=>p.id===myId)?.mode||mode;const cfg={type:Phaser.AUTO,parent:"gameCanvas",backgroundColor:"#14251f",scale:{mode:Phaser.Scale.RESIZE,width:"100%",height:"100%"},physics:{default:"matter",matter:{gravity:{x:0,y:0},debug:false}},scene:{create:function(){sceneRef=this;this.createArena();this.createBodies();this.createControls();this.input.on("pointerdown",p=>this.pointerDown(p));this.input.on("pointermove",p=>this.pointerMove(p));this.input.on("pointerup",p=>this.pointerUp(p));this.matter.world.on("collisionstart",event=>this.onCollision(event));this.time.addEvent({delay:50,loop:true,callback:()=>this.tick()});},update:function(){this.updateAim();}}};game=new Phaser.Game(cfg)}
-class GameScene extends Phaser.Scene{}
-const gameMethods={
-createArena(){this.n=players.length;this.radius=Math.min(this.scale.width,this.scale.height)*.39;this.cx=this.scale.width/2;this.cy=this.scale.height/2;this.graphics=this.add.graphics();this.drawArena();this.matter.world.setBounds(0,0,this.scale.width,this.scale.height);this.walls=[];this.goals=[];const n=this.n,sideLen=2*this.radius*Math.sin(Math.PI/n),goalW=Math.max(74,Math.min(112,sideLen*.42));for(let i=0;i<n;i++){const a=-Math.PI/2+(2*Math.PI*i/n);const mid=a+Math.PI/n;const mx=this.cx+Math.cos(mid)*this.radius*Math.cos(Math.PI/n),my=this.cy+Math.sin(mid)*this.radius*Math.cos(Math.PI/n);const tx=-Math.sin(mid),ty=Math.cos(mid);const gap=goalW/2;const edgeLen=sideLen;const segment=(start,end)=>{const x1=mx+tx*start,y1=my+ty*start,x2=mx+tx*end,y2=my+ty*end;const len=Math.hypot(x2-x1,y2-y1),ang=Math.atan2(y2-y1,x2-x1);const b=this.matter.add.rectangle((x1+x2)/2,(y1+y2)/2,len,12,{isStatic:true,angle:ang,friction:0.08,restitution:.82});this.walls.push(b)};segment(-edgeLen/2,-gap);segment(gap,edgeLen/2);this.goals.push({x:mx,y:my,tx,ty,angle:mid,width:goalW,owner:i})}
-this.drawArena();},
-drawArena(){const g=this.graphics;g.clear();g.fillStyle(0x183c2d,1);g.fillCircle(this.cx,this.cy,this.radius);g.lineStyle(5,0x9bc7a5,1);const pts=[];for(let i=0;i<this.n;i++){const a=-Math.PI/2+(2*Math.PI*i/this.n);pts.push({x:this.cx+Math.cos(a)*this.radius,y:this.cy+Math.sin(a)*this.radius})}for(let i=0;i<pts.length;i++){const p=pts[i],q=pts[(i+1)%pts.length];g.lineBetween(p.x,p.y,q.x,q.y)}g.lineStyle(2,0xffffff,.25);g.strokeCircle(this.cx,this.cy,this.radius*.34);g.fillStyle(0xffffff,.14);g.fillCircle(this.cx,this.cy,4);this.goals?.forEach((goal,i)=>{g.lineStyle(7,palette[i],1);g.lineBetween(goal.x-goal.tx*goal.width/2,goal.y-goal.ty*goal.width/2,goal.x+goal.tx*goal.width/2,goal.y+goal.ty*goal.width/2);g.fillStyle(palette[i],.12);g.fillCircle(goal.x,goal.y,goal.width*.55)})},
-createBodies(){this.pucks=[];this.scores=players.map(()=>0);const n=players.length;for(let i=0;i<n;i++){const a=-Math.PI/2+(2*Math.PI*i/n),x=this.cx+Math.cos(a)*this.radius*.68,y=this.cy+Math.sin(a)*this.radius*.68;const body=this.matter.add.circle(x,y,20,{label:"puck"+i,friction:.025,frictionAir:.035,restitution:.86,density:.006});const puck={body,player:players[i],index:i,angle:a+Math.PI,graphics:this.add.graphics()};this.pucks.push(puck)}this.ball=this.matter.add.circle(this.cx,this.cy,13,{label:"ball",friction:.01,frictionAir:.018,restitution:.94,density:.002});this.ballGraphic=this.add.graphics();this.drawBodies();this.updateScore()},
-drawBodies(){this.pucks.forEach(p=>{const b=p.body,g=p.graphics;g.clear();g.fillStyle(palette[p.index],1);g.lineStyle(3,0xffffff,.9);g.fillCircle(b.position.x,b.position.y,20);g.strokeCircle(b.position.x,b.position.y,20);g.lineStyle(4,0x17202a,1);g.lineBetween(b.position.x,b.position.y,b.position.x+Math.cos(p.angle)*15,b.position.y+Math.sin(p.angle)*15);g.fillStyle(0x17202a,1);g.fillCircle(b.position.x+Math.cos(p.angle)*10,b.position.y+Math.sin(p.angle)*10,3)});this.ballGraphic.clear();this.ballGraphic.fillStyle(0xffffff,1);this.ballGraphic.lineStyle(2,0x1b242d,1);this.ballGraphic.fillCircle(this.ball.position.x,this.ball.position.y,13);this.ballGraphic.strokeCircle(this.ball.position.x,this.ball.position.y,13);this.ballGraphic.lineStyle(1,0x303b45,1);this.ballGraphic.lineBetween(this.ball.position.x-8,this.ball.position.y,this.ball.position.x+8,this.ball.position.y);this.ballGraphic.lineBetween(this.ball.position.x,this.ball.position.y-8,this.ball.position.x,this.ball.position.y+8)},
-createControls(){this.aimLine=this.add.graphics();$("gameHint").textContent=mode==="direct"?"حرّك العصا ووجّه حجرك":"اسحب حجرك للخلف ثم اتركه للتسديد";$("joystick").style.display=mode==="direct"?"grid":"none";this.lastSent=0;},
-pointerDown(p){if(mode!=="flick"||!isHost&&false)return;const own=this.pucks.find(x=>x.player.id===myId);if(!own)return;const d=Phaser.Math.Distance.Between(p.x,p.y,own.body.position.x,own.body.position.y);if(d<48)dragAim={x:p.x,y:p.y,puck:own}},
-pointerMove(p){if(dragAim){dragAim.x=p.x;dragAim.y=p.y}},
-pointerUp(p){if(dragAim){const dx=dragAim.puck.body.position.x-p.x,dy=dragAim.puck.body.position.y-p.y;send({type:"input",input:{shot:{x:dx,y:dy}}});dragAim=null}},
-updateAim(){this.aimLine.clear();if(dragAim){const b=dragAim.puck.body.position;this.aimLine.lineStyle(4,0xd9ff63,.9);this.aimLine.lineBetween(b.x,b.y,dragAim.x,dragAim.y)}this.drawBodies();},
-onCollision(event){},
-tick(){if(!started)return;const now=Date.now();if(isHost){const dt=now-(this.lastTick||now);this.lastTick=now;players.forEach((p,i)=>{const input=latestInputs[p.id]||{};const puck=this.pucks[i];if(!puck)return;if(input.shot){const v=input.shot,mag=Math.min(220,Math.hypot(v.x,v.y));if(mag>0){this.matter.body.applyForce(puck.body,{x:puck.body.position.x,y:puck.body.position.y},{x:v.x/Math.max(1,Math.hypot(v.x,v.y))*mag*.0008,y:v.y/Math.max(1,Math.hypot(v.x,v.y))*mag*.0008})}latestInputs[p.id]={}}else if(input.x||input.y){const mag=Math.hypot(input.x,input.y);this.matter.body.applyForce(puck.body,puck.body.position,{x:input.x*.00042,y:input.y*.00042});puck.angle=Math.atan2(input.y,input.x)}});this.checkGoals();if(now-this.lastBroadcast>50){this.lastBroadcast=now;send({type:"snapshot",state:this.snapshot()})}}else if(now-this.lastInputSend>50){this.lastInputSend=now;send({type:"input",input:inputState})}this.updateScore()},
-snapshot(){return{pucks:this.pucks.map(p=>({x:p.body.position.x,y:p.body.position.y,vx:p.body.velocity.x,vy:p.body.velocity.y,angle:p.angle})),ball:{x:this.ball.position.x,y:this.ball.position.y,vx:this.ball.velocity.x,vy:this.ball.velocity.y},scores:this.scores}},
-applySnapshot(s){if(!s||!this.pucks)return;s.pucks.forEach((v,i)=>{const b=this.pucks[i]?.body;if(b){this.matter.body.setPosition(b,{x:v.x,y:v.y});this.matter.body.setVelocity(b,{x:v.vx,y:v.vy});this.pucks[i].angle=v.angle}});if(s.ball){this.matter.body.setPosition(this.ball,{x:s.ball.x,y:s.ball.y});this.matter.body.setVelocity(this.ball,{x:s.ball.vx,y:s.ball.vy})}if(s.scores)this.scores=s.scores;this.updateScore()},
-checkGoals(){const b=this.ball.position;this.goals.forEach((g,i)=>{const dx=b.x-g.x,dy=b.y-g.y,along=dx*g.tx+dy*g.ty,depth=dx*Math.cos(g.angle)+dy*Math.sin(g.angle);if(Math.abs(along)<g.width/2-7&&depth>0&&depth<34){const scorer=this.pucks.findIndex(p=>p.player.id===myId);this.scores[(i+1)%this.scores.length]??=0;this.scores[i===0?1:0]+=1;this.matter.body.setPosition(this.ball,{x:this.cx,y:this.cy});this.matter.body.setVelocity(this.ball,{x:0,y:0});this.pucks.forEach((p,j)=>this.matter.body.setVelocity(p.body,{x:0,y:0}));this.updateScore()}})},
-updateScore(){if(!this.scores)return;$("scoreboard").innerHTML=this.scores.map((s,i)=>'<span style="color:#'+palette[i].toString(16)+'">'+escapeHtml(players[i]?.name||"")+' '+s+'</span>').join("")}
-};
-const originalCreate=Phaser.Scene.prototype.create;
+$("leaveBtn").onclick=leaveRoom;
+$("exitGame").onclick=leaveRoom;
+function leaveRoom(){if(socket)socket.close();socket=null;if(game){game.destroy(true);game=null;sceneRef=null}started=false;show("lobby")}
+function startGame(){if(started)return;started=true;show("game");$("gameRoom").textContent="غرفة "+roomCode;mode=players.find(p=>p.id===myId)?.mode||mode;game=new Phaser.Game({type:Phaser.AUTO,parent:"gameCanvas",backgroundColor:"#14251f",scale:{mode:Phaser.Scale.RESIZE,width:"100%",height:"100%"},physics:{default:"matter",matter:{gravity:{x:0,y:0},debug:false,enableSleep:false}},scene:[Taqbee3Scene]})}
+class Taqbee3Scene extends Phaser.Scene{
+ constructor(){super("match")}
+ create(){
+  sceneRef=this;this.n=players.length;this.scores=players.map(()=>0);this.lastTouch=-1;this.lastBroadcast=0;this.lastInputSend=0;this.lastTick=0;this.dragAim=null;
+  this.cx=this.scale.width/2;this.cy=this.scale.height/2;this.radius=Math.min(this.scale.width,this.scale.height)*.405;
+  this.graphics=this.add.graphics();this.aimLine=this.add.graphics();this.buildArena();this.buildBodies();this.bindControls();
+  this.matter.world.on("collisionstart",e=>this.onCollision(e));
+  this.scale.on("resize",size=>{if(!this.startedResize){this.startedResize=true;this.scene.restart()}});
+  $("gameHint").textContent=mode==="direct"?"حرّك العصا لتوجيه حجرك":"اسحب حجرك للخلف ثم اتركه للتسديد";
+  $("joystick").style.display=mode==="direct"?"grid":"none";
+  this.events.once("shutdown",()=>{sceneRef=null});
+ }
+ buildArena(){
+  const sides=this.n===2?4:this.n,pts=[];
+  for(let i=0;i<sides;i++){const a=-Math.PI/2+(Math.PI*2*i/sides);pts.push({x:this.cx+Math.cos(a)*this.radius,y:this.cy+Math.sin(a)*this.radius})}
+  this.goals=[];this.walls=[];const goalSideIndices=this.n===2?[0,2]:pts.map((_,i)=>i);
+  const sideLength=2*this.radius*Math.sin(Math.PI/sides),gap=Math.min(112,sideLength*.43);
+  for(let i=0;i<sides;i++){
+   const p=pts[i],q=pts[(i+1)%sides],dx=q.x-p.x,dy=q.y-p.y,len=Math.hypot(dx,dy),ang=Math.atan2(dy,dx),tx=dx/len,ty=dy/len;
+   const hasGoal=goalSideIndices.includes(i),half=hasGoal?gap/2:0;
+   const addWall=(start,end)=>{if(end-start<4)return;this.matter.add.rectangle(p.x+tx*(start+end)/2,p.y+ty*(start+end)/2,end-start,12,{isStatic:true,angle:ang,label:"wall",friction:.02,restitution:.88})};
+   addWall(0,len/2-half);addWall(len/2+half,len);
+   if(hasGoal){const owner=goalSideIndices.indexOf(i);const mx=(p.x+q.x)/2,my=(p.y+q.y)/2;const nx=(mx-this.cx),ny=(my-this.cy),nl=Math.hypot(nx,ny);this.goals.push({x:mx,y:my,nx:nx/nl,ny:ny/nl,tx,ty,width:gap,owner})}
+  }
+  const g=this.graphics;g.clear();g.fillStyle(0x183c2d,1);g.fillPoints(pts,true);g.lineStyle(4,0x9bc7a5,1);g.strokePoints(pts,true);
+  g.lineStyle(2,0xffffff,.22);g.strokeCircle(this.cx,this.cy,this.radius*.33);g.fillStyle(0xffffff,.5);g.fillCircle(this.cx,this.cy,3);
+  this.goals.forEach((goal,i)=>{g.lineStyle(8,palette[i],1);g.lineBetween(goal.x-goal.tx*goal.width/2,goal.y-goal.ty*goal.width/2,goal.x+goal.tx*goal.width/2,goal.y+goal.ty*goal.width/2);g.fillStyle(palette[i],.13);g.fillCircle(goal.x,goal.y,goal.width*.55)});
+ }
+ buildBodies(){
+  this.pucks=[];
+  for(let i=0;i<this.n;i++){
+   const a=-Math.PI/2+(Math.PI*2*i/this.n),x=this.cx+Math.cos(a)*this.radius*.67,y=this.cy+Math.sin(a)*this.radius*.67;
+   const body=this.matter.add.circle(x,y,20,{label:"puck:"+i,friction:.015,frictionAir:.026,restitution:.86,density:.006});
+   this.pucks.push({body,player:players[i],index:i,angle:Math.atan2(this.cy-y,this.cx-x),gfx:this.add.graphics()});
+  }
+  this.ball=this.matter.add.circle(this.cx,this.cy,13,{label:"ball",friction:.01,frictionAir:.014,restitution:.94,density:.002});
+  this.ballGfx=this.add.graphics();this.drawBodies();this.updateScore();
+ }
+ bindControls(){
+  const joy=$("joystick"),stick=$("stick");let active=false;
+  const move=e=>{if(!active)return;const r=joy.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let dx=e.clientX-cx,dy=e.clientY-cy;const max=29,d=Math.hypot(dx,dy);if(d>max){dx=dx/d*max;dy=dy/d*max}stick.style.transform=`translate(${dx}px,${dy}px)`;inputState={x:dx/max,y:dy/max}};
+  joy.onpointerdown=e=>{active=true;joy.setPointerCapture(e.pointerId);move(e)};
+  joy.onpointermove=move;
+  const stop=()=>{active=false;inputState={x:0,y:0};stick.style.transform="translate(0,0)"};
+  joy.onpointerup=stop;joy.onpointercancel=stop;
+  this.input.on("pointerdown",p=>{if(mode!=="flick")return;const own=this.pucks.find(x=>x.player.id===myId);if(!own)return;if(Phaser.Math.Distance.Between(p.x,p.y,own.body.position.x,own.body.position.y)<55)this.dragAim={puck:own,x:p.x,y:p.y}});
+  this.input.on("pointermove",p=>{if(this.dragAim){this.dragAim.x=p.x;this.dragAim.y=p.y}});
+  this.input.on("pointerup",p=>{if(!this.dragAim)return;const b=this.dragAim.puck.body.position;const dx=b.x-p.x,dy=b.y-p.y,mag=Math.min(260,Math.hypot(dx,dy));if(mag>8)send({type:"input",input:{shot:{x:dx,y:dy}}});this.dragAim=null});
+ }
+ update(){
+  if(!this.pucks)return;
+  if(isHost){
+   players.forEach((p,i)=>{const input=latestInputs[p.id]||{},puck=this.pucks[i];if(!puck)return;
+    if(input.shot){const v=input.shot,d=Math.hypot(v.x,v.y)||1,mag=Math.min(260,d);this.matter.body.applyForce(puck.body,puck.body.position,{x:v.x/d*mag*.00075,y:v.y/d*mag*.00075});latestInputs[p.id]={}}
+    else if(input.x||input.y){const d=Math.hypot(input.x,input.y);this.matter.body.applyForce(puck.body,puck.body.position,{x:input.x*.00055,y:input.y*.00055});puck.angle=Math.atan2(input.y,input.x)}
+   });
+   this.checkGoals();const now=performance.now();if(now-this.lastBroadcast>50){this.lastBroadcast=now;send({type:"snapshot",state:this.snapshot()})}
+  }else{const now=performance.now();if(now-this.lastInputSend>40){this.lastInputSend=now;send({type:"input",input:mode==="direct"?inputState:{}})}}
+  this.drawBodies();this.drawAim();
+ }
+ drawBodies(){
+  this.pucks.forEach(p=>{const b=p.body,g=p.gfx;g.clear();g.fillStyle(palette[p.index],1);g.lineStyle(3,0xffffff,.9);g.fillCircle(b.position.x,b.position.y,20);g.strokeCircle(b.position.x,b.position.y,20);g.lineStyle(4,0x17202a,1);g.lineBetween(b.position.x,b.position.y,b.position.x+Math.cos(p.angle)*15,b.position.y+Math.sin(p.angle)*15);g.fillStyle(0x17202a,1);g.fillCircle(b.position.x+Math.cos(p.angle)*10,b.position.y+Math.sin(p.angle)*10,3)});
+  this.ballGfx.clear();this.ballGfx.fillStyle(0xffffff,1);this.ballGfx.lineStyle(2,0x1b242d,1);this.ballGfx.fillCircle(this.ball.position.x,this.ball.position.y,13);this.ballGfx.strokeCircle(this.ball.position.x,this.ball.position.y,13);this.ballGfx.lineStyle(1,0x303b45,1);this.ballGfx.lineBetween(this.ball.position.x-7,this.ball.position.y,this.ball.position.x+7,this.ball.position.y);this.ballGfx.lineBetween(this.ball.position.x,this.ball.position.y-7,this.ball.position.x,this.ball.position.y+7);
+ }
+ drawAim(){this.aimLine.clear();if(this.dragAim){const b=this.dragAim.puck.body.position;this.aimLine.lineStyle(4,0xd9ff63,.9);this.aimLine.lineBetween(b.x,b.y,this.dragAim.x,this.dragAim.y)}}
+ onCollision(e){if(!isHost)return;e.pairs.forEach(pair=>{const labels=[pair.bodyA.label,pair.bodyB.label];if(labels.includes("ball")){const puck=labels.find(x=>x.startsWith("puck:"));if(puck)this.lastTouch=Number(puck.split(":")[1])}})}
+ checkGoals(){
+  const b=this.ball.position;
+  this.goals.forEach(g=>{const dx=b.x-g.x,dy=b.y-g.y,out=dx*g.nx+dy*g.ny,along=dx*g.tx+dy*g.ty;if(out>3&&out<38&&Math.abs(along)<g.width/2-10){if(this.lastTouch>=0&&this.lastTouch!==g.owner)this.scores[this.lastTouch]++;this.resetPositions()}});
+ }
+ resetPositions(){this.matter.body.setPosition(this.ball,{x:this.cx,y:this.cy});this.matter.body.setVelocity(this.ball,{x:0,y:0});this.pucks.forEach((p,i)=>{const a=-Math.PI/2+(Math.PI*2*i/this.n);this.matter.body.setPosition(p.body,{x:this.cx+Math.cos(a)*this.radius*.67,y:this.cy+Math.sin(a)*this.radius*.67});this.matter.body.setVelocity(p.body,{x:0,y:0})});this.lastTouch=-1;this.updateScore()}
+ snapshot(){return{pucks:this.pucks.map(p=>({x:p.body.position.x,y:p.body.position.y,vx:p.body.velocity.x,vy:p.body.velocity.y,angle:p.angle})),ball:{x:this.ball.position.x,y:this.ball.position.y,vx:this.ball.velocity.x,vy:this.ball.velocity.y},scores:this.scores}}
+ applySnapshot(s){if(!s||!this.pucks)return;s.pucks.forEach((v,i)=>{const b=this.pucks[i]?.body;if(b){this.matter.body.setPosition(b,{x:v.x,y:v.y});this.matter.body.setVelocity(b,{x:v.vx,y:v.vy});this.pucks[i].angle=v.angle}});if(s.ball){this.matter.body.setPosition(this.ball,{x:s.ball.x,y:s.ball.y});this.matter.body.setVelocity(this.ball,{x:s.ball.vx,y:s.ball.vy})}this.scores=s.scores||this.scores;this.updateScore()}
+ updateScore(){$("scoreboard").innerHTML=this.scores.map((s,i)=>'<span style="color:#'+palette[i].toString(16)+'">'+escapeHtml(players[i]?.name||"")+' '+s+'</span>').join("")}
+}
