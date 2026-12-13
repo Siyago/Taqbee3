@@ -91,6 +91,16 @@ class Taqbee3Scene extends Phaser.Scene{
   }else{const now=performance.now();if(now-this.lastInputSend>40){this.lastInputSend=now;send({type:"input",input:mode==="direct"?inputState:{}})}}
   this.drawBodies();this.drawAim();
  }
+ getAIInput(index){
+  const puck=this.pucks[index]?.body.position,ball=this.ball?.position,goal=this.goals?.[0];
+  if(!puck||!ball||!goal)return{x:0,y:0};
+  const gx=ball.x-goal.x,gy=ball.y-goal.y,gl=Math.hypot(gx,gy)||1;
+  const tx=ball.x+(gx/gl)*48,ty=ball.y+(gy/gl)*48;
+  let dx=tx-puck.x,dy=ty-puck.y,d=Math.hypot(dx,dy);
+  if(d<58){dx=ball.x-puck.x;dy=ball.y-puck.y;d=Math.hypot(dx,dy)}
+  if(d<12)return{x:0,y:0};
+  return{x:dx/d,y:dy/d};
+ }
  drawBodies(){
   this.pucks.forEach(p=>{const b=p.body,g=p.gfx;g.clear();g.fillStyle(palette[p.index],1);g.lineStyle(3,0xffffff,.9);g.fillCircle(b.position.x,b.position.y,20);g.strokeCircle(b.position.x,b.position.y,20);g.lineStyle(4,0x17202a,1);g.lineBetween(b.position.x,b.position.y,b.position.x+Math.cos(p.angle)*15,b.position.y+Math.sin(p.angle)*15);g.fillStyle(0x17202a,1);g.fillCircle(b.position.x+Math.cos(p.angle)*10,b.position.y+Math.sin(p.angle)*10,3)});
   this.ballGfx.clear();this.ballGfx.fillStyle(0xffffff,1);this.ballGfx.lineStyle(2,0x1b242d,1);this.ballGfx.fillCircle(this.ball.position.x,this.ball.position.y,13);this.ballGfx.strokeCircle(this.ball.position.x,this.ball.position.y,13);this.ballGfx.lineStyle(1,0x303b45,1);this.ballGfx.lineBetween(this.ball.position.x-7,this.ball.position.y,this.ball.position.x+7,this.ball.position.y);this.ballGfx.lineBetween(this.ball.position.x,this.ball.position.y-7,this.ball.position.x,this.ball.position.y+7);
