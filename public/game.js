@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 let socket=null, roomCode="", myId="", isHost=false, roomMax=2, players=[], game=null, sceneRef=null, started=false, mode="direct";
-let inputState={x:0,y:0}, latestInputs={};
+let inputState={x:0,y:0}, latestInputs={}, soloMode=false;
 const palette=[0xd9ff63,0x55c7ff,0xff7d7d,0xc49bff];
 function setStatus(t){$("lobbyStatus").textContent=t}
 function show(id){["lobby","waiting","game"].forEach(x=>$(x).classList.toggle("hidden",x!==id))}
@@ -23,12 +23,12 @@ function renderPlayers(){
  $("startBtn").style.opacity=$("startBtn").disabled?".45":"1";
 }
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-$("createBtn").onclick=async()=>{try{setStatus("جاري إنشاء الغرفة...");mode=$("controlMode").value;const r=await api("create",{name:$("playerName").value.trim()||"لاعب",maxPlayers:+$("maxPlayers").value,mode});connect(r.code,r.playerId,true);$("roomCodeBig").textContent=r.code;show("waiting")}catch(e){setStatus(e.message)}};
+$("createBtn").onclick=async()=>{try{setStatus("جاري إنشاء الغرفة...");soloMode=false;mode=$("controlMode").value;const r=await api("create",{name:$("playerName").value.trim()||"لاعب",maxPlayers:+$("maxPlayers").value,mode});connect(r.code,r.playerId,true);$("roomCodeBig").textContent=r.code;show("waiting")}catch(e){setStatus(e.message)}};\n$("soloBtn").onclick=()=>{soloMode=true;socket=null;myId="local-human";isHost=true;roomCode="تدريب";mode=$("controlMode").value;players=[{id:myId,name:$("playerName").value.trim()||"أنت",mode},{id:"local-ai",name:"الذكاء الاصطناعي",mode:"direct"}];latestInputs={};startGame()};
 $("joinBtn").onclick=async()=>{try{setStatus("جاري الدخول...");mode=$("controlMode").value;const r=await api("join",{code:$("roomCode").value.trim().toUpperCase(),name:$("playerName").value.trim()||"لاعب",mode});connect(r.code,r.playerId,false);$("roomCodeBig").textContent=r.code;show("waiting")}catch(e){setStatus(e.message)}};
 $("startBtn").onclick=()=>send({type:"start"});
 $("leaveBtn").onclick=leaveRoom;
 $("exitGame").onclick=leaveRoom;
-function leaveRoom(){if(socket)socket.close();socket=null;if(game){game.destroy(true);game=null;sceneRef=null}started=false;show("lobby")}
+function leaveRoom(){if(socket)socket.close();socket=null;if(game){game.destroy(true);game=null;sceneRef=null}started=false;soloMode=false;latestInputs={};inputState={x:0,y:0};show("lobby")}
 function startGame(){if(started)return;started=true;show("game");$("gameRoom").textContent="غرفة "+roomCode;mode=players.find(p=>p.id===myId)?.mode||mode;game=new Phaser.Game({type:Phaser.AUTO,parent:"gameCanvas",backgroundColor:"#14251f",scale:{mode:Phaser.Scale.RESIZE,width:900,height:700},physics:{default:"matter",matter:{gravity:{x:0,y:0},debug:false,enableSleep:false}},scene:[Taqbee3Scene]})}
 class Taqbee3Scene extends Phaser.Scene{
  constructor(){super("match")}
@@ -38,7 +38,7 @@ class Taqbee3Scene extends Phaser.Scene{
   this.graphics=this.add.graphics();this.aimLine=this.add.graphics();this.buildArena();this.buildBodies();this.bindControls();
   this.matter.world.on("collisionstart",e=>this.onCollision(e));
   this.scale.on("resize",size=>{if(!this.startedResize){this.startedResize=true;this.scene.restart()}});
-  $("gameHint").textContent=mode==="direct"?"حرّك العصا لتوجيه حجرك":"اسحب حجرك للخلف ثم اتركه للتسديد";
+  $("gameHint").textContent=(soloMode?"تلعب ضد الذكاء الاصطناعي · ":"")+(mode==="direct"?"حرّك العصا لتوجيه حجرك":"اسحب حجرك للخلف ثم اتركه للتسديد");
   $("joystick").style.display=mode==="direct"?"grid":"none";
   this.events.once("shutdown",()=>{sceneRef=null});
  }
@@ -77,13 +77,14 @@ class Taqbee3Scene extends Phaser.Scene{
   joy.onpointerup=stop;joy.onpointercancel=stop;
   this.input.on("pointerdown",p=>{if(mode!=="flick")return;const own=this.pucks.find(x=>x.player.id===myId);if(!own)return;if(Phaser.Math.Distance.Between(p.x,p.y,own.body.position.x,own.body.position.y)<55)this.dragAim={puck:own,x:p.x,y:p.y}});
   this.input.on("pointermove",p=>{if(this.dragAim){this.dragAim.x=p.x;this.dragAim.y=p.y}});
-  this.input.on("pointerup",p=>{if(!this.dragAim)return;const b=this.dragAim.puck.body.position;const dx=b.x-p.x,dy=b.y-p.y,mag=Math.min(260,Math.hypot(dx,dy));if(mag>8)send({type:"input",input:{shot:{x:dx,y:dy}}});this.dragAim=null});
+  this.input.on("pointerup",p=>{if(!this.dragAim)return;const b=this.dragAim.puck.body.position;const dx=b.x-p.x,dy=b.y-p.y,mag=Math.min(260,Math.hypot(dx,dy));if(mag>8){const shot={shot:{x:dx,y:dy}};if(soloMode)latestInputs[myId]=shot;else send({type:"input",input:shot})}this.dragAim=null});
  }
  update(){
   if(!this.pucks)return;
   if(isHost){
-   players.forEach((p,i)=>{const input=(p.id===myId&&mode==="direct")?inputState:(latestInputs[p.id]||{}),puck=this.pucks[i];if(!puck)return;
-    if(input.shot){const v=input.shot,d=Math.hypot(v.x,v.y)||1,mag=Math.min(260,d),speed=Math.min(11,mag*.035);this.matter.body.setVelocity(puck.body,{x:puck.body.velocity.x+v.x/d*speed,y:puck.body.velocity.y+v.y/d*speed});latestInputs[p.id]={}}
+   players.forEach((p,i)=>{const puck=this.pucks[i];if(!puck)return;
+    const input=soloMode?(i===0?(mode==="direct"?inputState:(latestInputs[myId]||{})):this.getAIInput(i)):(p.id===myId&&mode==="direct"?inputState:(latestInputs[p.id]||{}));
+    if(input.shot){const v=input.shot,d=Math.hypot(v.x,v.y)||1,mag=Math.min(260,d),speed=Math.min(11,mag*.035);this.matter.body.setVelocity(puck.body,{x:puck.body.velocity.x+v.x/d*speed,y:puck.body.velocity.y+v.y/d*speed});if(p.id===myId||soloMode)latestInputs[p.id]={}}
     else {const tx=(input.x||0)*4.5,ty=(input.y||0)*4.5;this.matter.body.setVelocity(puck.body,{x:puck.body.velocity.x+(tx-puck.body.velocity.x)*.085,y:puck.body.velocity.y+(ty-puck.body.velocity.y)*.085});if(input.x||input.y)puck.angle=Math.atan2(input.y,input.x)}
    });
    this.checkGoals();const now=performance.now();if(now-this.lastBroadcast>50){this.lastBroadcast=now;send({type:"snapshot",state:this.snapshot()})}
